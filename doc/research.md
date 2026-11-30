@@ -10,15 +10,19 @@ Composite Contract Testing Service (CCTS) was developed at National Taiwan Ocean
 
 ## What CCTS checks
 
+Section 3-2 of the thesis defines the static and dynamic checks. Section 3-2-1 specifies the AMQP metadata carrying provider, consumer, interaction ID, and a millisecond timestamp. Section 3-5-2-1 discusses distinguishing event records across test cases. The current API adds a separate `runId` for the execution batch while keeping `testCaseId` as the contract interaction identifier.
+
 1. **Scenario structure.** The verifier reads a CCTS scenario document, checks the declared start state and transition targets, and enumerates the reachable paths to terminal states. It checks for unreachable states, cycles, and disconnected message handoffs. [Document verifier](../src/main/java/tw/dfder/ccts/services/DocumentVerifier.java)
 2. **Message contracts.** The verifier checks whether the scenario's message transitions have Pact interactions and consults Pact Broker for provider verification. The v1 API requires explicit application versions to select verification evidence for each consumer and provider pair. Pact contract tests generate the verification evidence upstream of CCTS. [Pact verification matrix](https://docs.pact.io/pact_broker/can_i_deploy)
 3. **Observed paths.** Every enumerated path requires a subsequence of recorded events. Each transition matches the exact provider, consumer, and `testCaseId`. Timestamps must increase strictly along the selected subsequence. Other events in the evidence set can be skipped. The v1 API selects the evidence batch by `runId`. [Event verifier](../src/main/java/tw/dfder/ccts/services/CCTSVerifier.java) · [API](api.md)
 
-## Historical results and current evidence
+## Case studies
 
-The thesis evaluates CCTS using the Personal Data Valuation and Payment System (PDVPS). Its Chapter 4 lists cases for malformed scenario attributes, cyclic state references, missing contracts, incomplete contract verification, incorrectly emitted event logs, event sequences incompatible with the model, and a passing run. The APSEC paper reports detections including isolated or cyclic states, incomplete contract tests, and invalid event sequences in its case study. [Thesis record](https://hdl.handle.net/11296/2qgj97) · [APSEC abstract](https://ieeexplore.ieee.org/abstract/document/10043304)
+The current experiment evaluates a real document extraction pipeline built with n8n, RabbitMQ, and Apache Tika. It measures completed extraction, a missing completion caused by removing the request binding, and a Pact payload mismatch with the observed path intact. The experiment produces fresh events and provider verification results from a clean stack. [Experiment design and reproduction](document-pipeline.md)
 
-Run `sh scripts/smoke.sh` from the repository root for the two-message checkout example. The script publishes synthetic Pact contracts and verification results to a local broker, sends event records through RabbitMQ, and checks verdicts for ordered, reversed, equal-timestamp, and split-run evidence, plus an unverified version pair. The reproduction guide maps the historical PDVPS cases to available source and fixtures. A fresh end-to-end rerun of the full PDVPS study remains unverified. [Quick start](../README.md) · [Checkout scenario](../examples/checkout/checkout.yaml) · [Reproduction guide](reproduction.md)
+The 2022 thesis evaluates the Personal Data Valuation and Payment System (PDVPS). Chapter 4 and Table 5 document seven cases, including malformed scenario attributes, cyclic state references, missing contracts, incomplete contract verification, missing event records, event sequences incompatible with the model, and a passing run. The reproduction guide records the public artifacts for historical inspection. [Thesis record](https://hdl.handle.net/11296/2qgj97) · [APSEC abstract](https://ieeexplore.ieee.org/abstract/document/10043304) · [Historical artifacts](reproduction.md#original-pdvps-case-study)
+
+For fast verifier regressions, `sh scripts/smoke.sh` submits controlled checkout evidence for ordered, reversed, equal-timestamp, and split-run records, plus an unverified version pair. [Quick start](../README.md) · [Checkout scenario](../examples/checkout/checkout.yaml)
 
 ## Interpreting a result
 

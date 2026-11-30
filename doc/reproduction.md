@@ -1,4 +1,12 @@
-# Reproduce the checkout example and inspect the 2022 artifact
+# Reproduce CCTS experiments
+
+## Run the document extraction experiment
+
+```sh
+sh scripts/document-pipeline.sh document-pipeline.json
+```
+
+The runner drives a live n8n and Apache Tika workflow and collects the messages published through RabbitMQ. It publishes Pact verification outcomes to the broker and checks CCTS reports for three successful executions, a missing delivery and an incompatible version pair. The JSON output includes the observed events and CCTS verdicts. GitHub Actions uploads the same report as the `document-pipeline` artifact. [Document extraction experiment](document-pipeline.md)
 
 ## Run the checkout example
 
@@ -65,7 +73,7 @@ The commit references below pin the upstream artifacts available for inspection.
 
 ### Historical replay
 
-1. Choose a historical model and outcome to examine. Read the original YAML and the archived report together. Compare the modeled defect and diagnostic before associating a fixture with a thesis subsection. The pre-modernization T-02 title describes disconnected services. The thesis subsection describes cyclic references. The T-07 model includes a double space in the target `Payment  processed`. Record any corrections in a separate copy of the original fixture.
+1. Choose a historical model and outcome to examine. Read the original YAML and the archived report together. Compare the modeled defect and diagnostic before associating a fixture with a thesis subsection. In the final thesis, Table 5 labels T-02 as a cyclic-reference case. The archived Git fixture labeled T-02 describes disconnected services. The T-07 model includes a double space in the target `Payment  processed`. Record any corrections in a separate copy of the original fixture. [Thesis record](https://hdl.handle.net/11296/2qgj97) · [Archived T-02 YAML](https://github.com/DF-wu/CCTS/blob/48594797deb377af1ee8fc57139708fc28368c12/src/main/resources/inactiveDocument/PDVPS_saga_fail_CCTS-T-02.yaml)
 2. Start a private broker and isolated CCTS stack. Historical PoC scripts and profiles reference external endpoints. Configure all dependencies locally before running a historical process. The old event export can be inspected as JSON without contacting any dependency.
 3. For a static comparison, copy one historical YAML model to the mounted document directory and send an evaluation request. Inspect document and graph diagnostics. Dynamic phases need the additional evidence described below.
 4. For a dynamic replay, publish the PoC contracts and rerun the corresponding provider verification jobs against explicit app versions, or restore a matching archived broker snapshot if you obtain one. Record which source revisions and results you used. The Pact file supplies the assertions. The published provider result supplies compatibility evidence.

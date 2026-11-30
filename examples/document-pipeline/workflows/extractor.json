@@ -1,0 +1,139 @@
+{
+  "id": "cctsDocumentExtractor",
+  "name": "CCTS document extractor",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d6d4c75d-625a-400f-8e5a-5e81c700a4e4",
+      "name": "Consume parse request",
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "queue": "ccts-document-requests",
+        "options": {
+          "acknowledge": "executionFinishes",
+          "jsonParseBody": true,
+          "onlyContent": true,
+          "parallelMessages": 1
+        }
+      },
+      "credentials": {
+        "rabbitmq": {
+          "id": "cctsDocumentRabbit",
+          "name": "CCTS experiment RabbitMQ"
+        }
+      }
+    },
+    {
+      "id": "1c7f30ae-fe6d-47d0-ac92-5156c74eda7b",
+      "name": "Extract text with Tika",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "http://tika:9998/tika/text",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/html; charset=utf-8",
+        "body": "={{ $json.html }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "09160b88-b946-4284-82ee-bc181f66aa41",
+      "name": "Publish parsed document",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "sendMessage",
+        "mode": "exchange",
+        "exchange": "EXCHANGE_CCTS_ORCHESTRATOR",
+        "exchangeType": "topic",
+        "routingKey": "document.parse.completed",
+        "sendInputData": false,
+        "message": "={{ JSON.stringify({ runId: $('Consume parse request').item.json.runId, text: $json.text.trim() }) }}",
+        "options": {
+          "durable": true,
+          "persistent": true,
+          "headers": {
+            "header": [
+              {
+                "key": "provider",
+                "value": "document-extractor"
+              },
+              {
+                "key": "consumer",
+                "value": "result-client"
+              },
+              {
+                "key": "testCaseId",
+                "value": "document.parse.completed"
+              },
+              {
+                "key": "runId",
+                "value": "={{ $('Consume parse request').item.json.runId }}"
+              },
+              {
+                "key": "CCTSTimestamp",
+                "value": "={{ String(Date.now()) }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "rabbitmq": {
+          "id": "cctsDocumentRabbit",
+          "name": "CCTS experiment RabbitMQ"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Consume parse request": {
+      "main": [
+        [
+          {
+            "node": "Extract text with Tika",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text with Tika": {
+      "main": [
+        [
+          {
+            "node": "Publish parsed document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

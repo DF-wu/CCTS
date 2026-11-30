@@ -18,6 +18,8 @@ sh scripts/smoke.sh
 
 The script builds CCTS and runs its unit tests, starts a temporary Pact Broker, PostgreSQL, RabbitMQ, and MongoDB stack, and publishes a synthetic two-message checkout. It checks that the ordered run passes and that CCTS rejects reversed events, equal timestamps, evidence split across runs, and an application version without successful contract verification. On exit it removes the test stack and its volumes.
 
+For an end-to-end application example, run `sh scripts/document-pipeline.sh document-pipeline.json`. The experiment uses n8n to receive a document and publish a RabbitMQ request. A second workflow sends the document to Apache Tika and publishes the extracted text. CCTS evaluates the recorded messages and Pact verification results, and the script saves the evidence and verdicts. [Document pipeline experiment](doc/document-pipeline.md)
+
 To keep a stack running and try the API yourself:
 
 ```sh
@@ -45,7 +47,7 @@ The verifier operates on recorded evidence. A pass is conditional on accurate pr
 
 | Reader | Start here |
 | --- | --- |
-| I want to try CCTS or run the tests | [Reproduction guide](doc/reproduction.md) |
+| I want to run CCTS against an application | [n8n and Tika experiment](doc/document-pipeline.md) · [Reproduction guide](doc/reproduction.md) |
 | I want to model my own services | [API and inputs](doc/api.md) · [Checkout YAML](examples/checkout/checkout.yaml) |
 | I want to operate CCTS | [Configuration, migration, and troubleshooting](doc/operations.md) |
 | I want to understand the thesis | [Research background](doc/research.md) · [Related work and open-source implementations](doc/related-work.md) |

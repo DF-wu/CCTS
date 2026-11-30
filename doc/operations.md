@@ -27,6 +27,7 @@ Run `docker build --target build --progress=plain .` to build and run the Maven 
 | `CCTS_PACT_BROKER` | CCTS | Pact Broker origin, such as `http://pact-broker:9292` inside Compose. |
 | `CCTS_PACT_BROKER_USERNAME`, `CCTS_PACT_BROKER_PASSWORD` | CCTS | Optional Pact Broker Basic auth credentials. |
 | `CCTS_RESET_ENABLED` | CCTS | Enables legacy destructive reset. Defaults to `false`. |
+| `CCTS_MONGO_IMAGE` | Compose | MongoDB image when using volumes provisioned for a different supported release. Fresh example stacks use pinned MongoDB 7.0.48. |
 | `CCTS_BIND_ADDRESS` | CCTS | Listener address for the default profile, which binds to loopback. The container profile listens on the container network. |
 | `SPRING_MONGODB_URI` | CCTS | Spring Boot connection URI for MongoDB, including the application database. |
 | `SPRING_RABBITMQ_HOST`, `SPRING_RABBITMQ_PORT`, `SPRING_RABBITMQ_USERNAME`, `SPRING_RABBITMQ_PASSWORD`, `SPRING_RABBITMQ_VIRTUAL_HOST` | CCTS | Spring Boot AMQP connection parameters. |
@@ -34,6 +35,8 @@ Run `docker build --target build --progress=plain .` to build and run the Maven 
 Inspect [docker-compose.yml](../docker-compose.yml) for the interpolation variables passed to each service. To load a different set of models in a local Compose checkout, run `CCTS_MODELS_DIR=/absolute/path/to/models docker compose up --build --wait`. Keep the selected directory stable while requests are running. Files match the configured pattern, including its file extension.
 
 For local publishers, Compose provides a RabbitMQ user `ccts` with password `ccts-local-rabbit` and a Pact Broker writer `ccts` with password `ccts-local-pact`. Override them using `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD`, or `PACT_BROKER_USERNAME` and `PACT_BROKER_PASSWORD`. CCTS uses the separate Pact Broker read-only identity configured through `PACT_BROKER_READER_USERNAME` and `PACT_BROKER_READER_PASSWORD`. Manage credential rotation in the underlying database or broker for existing data volumes.
+
+The example stack uses MongoDB 7.0 because MongoDB 8.0 builds can refuse to start on Linux kernels used by hosted CI runners. If your existing volume was initialized under MongoDB 8, set `CCTS_MONGO_IMAGE` to the image that matches that volume and use a compatible host kernel. [MongoDB platform support notes](https://www.mongodb.com/docs/manual/administration/production-notes/#platform-support-notes)
 
 ## Shared environments
 

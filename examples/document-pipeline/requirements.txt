@@ -1,0 +1,11 @@
+# Pact Python and transitive wheels used on Linux amd64 and arm64.
+pact-python==4.2.0 \
+    --hash=sha256:99bf0e5fbf6211a46bb0b362282fbdd09da4b59106b3ad02d10232f716f24965
+pact-python-ffi==0.5.13.0 \
+    --hash=sha256:662055ce43490e2920b0c808c945e912e88265e509c69e0dcd3bc25ed112ca66 \
+    --hash=sha256:1e6a4a2b27e77a19d46c33f216c5054e0c751b911aaef581db5b4373089763c0
+cffi==2.0.0 \
+    --hash=sha256:d9b29c1f0ae438d5ee9acb31cadee00a58c46cc9c0b2f9038c6b0b3470877a8c \
+    --hash=sha256:6d50360be4546678fc1b79ffe7a66265e28667840010348dd69a314145807a1b
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e

@@ -29,3 +29,21 @@ jobs:
         env:
           BUILDKIT_PROGRESS: plain
         run: sh scripts/smoke.sh
+
+  document-pipeline:
+    name: n8n and Tika research experiment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Verify document extraction, delivery, and contracts
+        run: sh scripts/document-pipeline.sh "$RUNNER_TEMP/document-pipeline.json"
+      - name: Archive observed events and verdicts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: document-pipeline
+          path: ${{ runner.temp }}/document-pipeline.json
+          if-no-files-found: error

@@ -58,7 +58,7 @@ services:
       retries: 20
 
   mongo:
-    image: mongo:8.0.21@sha256:02d91831f61a3194065e5e88e406f1ffe94b5b4d388f12d8f4444dfe2b1713c9
+    image: ${CCTS_MONGO_IMAGE:-mongo:7.0.48-jammy@sha256:e0da75c955723fb6918111a60e3249079e5ea082c70038dcbc2f5fa32e29ab8c}
     environment:
       MONGO_INITDB_DATABASE: CCTS
       MONGO_INITDB_ROOT_USERNAME: ccts-admin
