@@ -1,93 +1,152 @@
 package tw.dfder.ccts.services.pact_broker;
 
-
-import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import tw.dfder.ccts.configuration.ServiceConfigure;
 import tw.dfder.ccts.entity.Contract;
 
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 @Service("PactBrokerBusyBox")
 public class PactBrokerBusyBox {
-    private final Gson gson;
-    private final ServiceConfigure serviceConfig;
-    private final PactBrokerConnector pactBrokerConnector;
+    private static final Pattern PACT_CONTENT_VERSION = Pattern.compile("/pact-version/([0-9a-f]{40})/");
+    private final PactBrokerConnector broker;
 
-
-
-    @Autowired
-    public PactBrokerBusyBox(Gson gson, ServiceConfigure serviceConfig, PactBrokerConnector pactBrokerConnector) {
-        this.gson = gson;
-        this.serviceConfig = serviceConfig;
-        this.pactBrokerConnector = pactBrokerConnector;
+    public PactBrokerBusyBox(PactBrokerConnector broker) {
+        this.broker = broker;
     }
 
-    public ArrayList<String> retrieveAllPacts(){
-        // I am JsonObject from Gson!!
-        JsonObject pacts =  gson.fromJson(pactBrokerConnector.retrieveAllPactsFromPactBroker().getBody().toString(), JsonObject.class);
+    public record PactEvidence(Contract contract, boolean verified) {}
 
-        // consumer , provider
-        ArrayList<String> pairs = new ArrayList<>();
-        pacts.getAsJsonArray("pacts").forEach(obj ->{
+    public PactEvidence getEvidence(String provider, String consumer, Map<String, String> versions) {
+        String consumerVersion = versions.get(consumer);
+        String providerVersion = versions.get(provider);
+        if (!versions.isEmpty() && (blank(consumerVersion) || blank(providerVersion))) {
+            return new PactEvidence(null, false);
+        }
 
-                obj.getAsJsonObject()
-                        .get("_embedded")
-                        .getAsJsonObject()
-                        .get("consumer")
-                        .getAsJsonObject()
-                        .get("name");
-
-            System.out.println(
-                    obj.getAsJsonObject()
-                            .get("_embedded")
-                            .getAsJsonObject()
-                            .get("provider")
-                            .getAsJsonObject()
-                            .get("name"));
-                });
-
-        return null;
+        var matrix = broker.retrieveMatrix(provider, consumer, providerVersion, consumerVersion);
+        String verifiedContent = verifiedPactContent(matrix, provider, consumer, providerVersion, consumerVersion);
+        if (verifiedContent != null) {
+            // The verification link identifies the content that was tested, even on Brokers that allow Pact overwrites.
+            Contract pact = readMessagePact(broker.retrievePact(provider, consumer, "pact-version", verifiedContent),
+                    provider, consumer);
+            return new PactEvidence(pact, pact != null);
+        }
+        String selector = consumerVersion == null ? "latest" : "version";
+        Contract pact = readMessagePact(broker.retrievePact(provider, consumer, selector, consumerVersion),
+                provider, consumer);
+        return new PactEvidence(pact, false);
     }
 
-
-
-    public Contract getContractFromBroker(String providerName, String consumerName){
-        ResponseEntity<?> pactRes = pactBrokerConnector.retrieveLatestPactDetail(providerName, consumerName);
-        String pactBody = "";
-        if (pactRes.getStatusCode() != HttpStatus.OK){
-            // retrieve fail
+    private static String verifiedPactContent(JsonObject matrix, String provider, String consumer,
+                                              String providerVersion, String consumerVersion) {
+        JsonArray rows = array(matrix, "matrix");
+        if (rows == null) {
             return null;
-        }else{
-            pactBody = pactRes.getBody().toString();
         }
-
-        JsonObject pactJson = gson.fromJson(
-                pactBody,
-                JsonObject.class
-        );
-
-        Contract c = new Contract();
-        c.setConsumerName(pactJson.getAsJsonObject().get("consumer").getAsJsonObject().get("name").getAsString());
-        c.setProviderName(pactJson.getAsJsonObject().get("provider").getAsJsonObject().get("name").getAsString());
-
-
-        // get all contract testcaseid in pact
-        ArrayList<String> terms = new ArrayList<>();
-
-        for (JsonElement e:
-        pactJson.getAsJsonObject().get("messages").getAsJsonArray()) {
-            terms.add(e.getAsJsonObject().get("description").getAsString());
+        JsonObject selected = null;
+        for (JsonElement element : rows) {
+            if (!element.isJsonObject()) {
+                return null;
+            }
+            JsonObject row = element.getAsJsonObject();
+            if (row.has("ignored") && !booleanIs(row, "ignored", false)) {
+                continue;
+            }
+            if (matches(object(row, "provider"), provider, providerVersion)
+                    && matches(object(row, "consumer"), consumer, consumerVersion)) {
+                if (selected != null) {
+                    return null;
+                }
+                selected = row;
+            }
         }
-        c.setTestCaseIds(terms);
-        return c;
-
+        JsonObject verification = object(selected, "verificationResult");
+        if (!booleanIs(verification, "success", true)) {
+            return null;
+        }
+        String href = text(object(object(verification, "_links"), "self"), "href");
+        if (href == null) {
+            return null;
+        }
+        var match = PACT_CONTENT_VERSION.matcher(href);
+        return match.find() ? match.group(1) : null;
     }
 
+    private static boolean matches(JsonObject participant, String name, String expectedVersion) {
+        String version = text(object(participant, "version"), "number");
+        return name.equals(text(participant, "name"))
+                && !blank(version)
+                && (expectedVersion == null || expectedVersion.equals(version));
+    }
 
+    private static Contract readMessagePact(JsonObject pact, String provider, String consumer) {
+        if (!provider.equals(text(object(pact, "provider"), "name"))
+                || !consumer.equals(text(object(pact, "consumer"), "name"))) {
+            return null;
+        }
+        JsonArray messages = array(pact, "messages");
+        boolean typedInteractions = messages == null;
+        if (typedInteractions) {
+            messages = array(pact, "interactions");
+        }
+        if (messages == null) {
+            return null;
+        }
+
+        ArrayList<String> descriptions = new ArrayList<>();
+        for (JsonElement element : messages) {
+            if (!element.isJsonObject()) {
+                return null;
+            }
+            JsonObject interaction = element.getAsJsonObject();
+            if (typedInteractions && !"Asynchronous/Messages".equals(text(interaction, "type"))) {
+                continue;
+            }
+            String description = text(interaction, "description");
+            if (blank(description)) {
+                return null;
+            }
+            descriptions.add(description);
+        }
+
+        if (descriptions.isEmpty()) {
+            return null;
+        }
+        Contract contract = new Contract();
+        contract.setConsumerName(consumer);
+        contract.setProviderName(provider);
+        contract.setTestCaseIds(descriptions);
+        return contract;
+    }
+
+    private static JsonObject object(JsonObject parent, String name) {
+        JsonElement value = parent == null ? null : parent.get(name);
+        return value != null && value.isJsonObject() ? value.getAsJsonObject() : null;
+    }
+
+    private static JsonArray array(JsonObject parent, String name) {
+        JsonElement value = parent == null ? null : parent.get(name);
+        return value != null && value.isJsonArray() ? value.getAsJsonArray() : null;
+    }
+
+    private static String text(JsonObject parent, String name) {
+        JsonElement value = parent == null ? null : parent.get(name);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : null;
+    }
+
+    private static boolean booleanIs(JsonObject parent, String name, boolean expected) {
+        JsonElement value = parent == null ? null : parent.get(name);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+                && value.getAsBoolean() == expected;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
 }

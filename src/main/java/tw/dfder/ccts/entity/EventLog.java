@@ -1,11 +1,18 @@
 package tw.dfder.ccts.entity;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
+import java.util.regex.Pattern;
+
 @Document(collection = "EventLogs")
 public class EventLog {
+    private static final Pattern RUN_ID_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
+
+    @Indexed(name = "ccts_event_run_id")
+    private String runId;
     @Id
     private String Id;
 
@@ -38,8 +45,21 @@ public class EventLog {
         this.providerName = providerName;
         this.consumerName = consumerName;
         this.testCaseId = testCaseId;
+        this.timeSequenceLabel = timeSequenceLabel;
     }
 
+
+    public static boolean isValidRunId(String runId) {
+        return runId != null && RUN_ID_PATTERN.matcher(runId).matches();
+    }
+
+    public String getRunId() {
+        return runId;
+    }
+
+    public void setRunId(String runId) {
+        this.runId = runId;
+    }
 
     public String getCCTSProfileName() {
         return CCTSProfileName;

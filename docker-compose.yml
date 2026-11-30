@@ -1,77 +1,146 @@
-# CCTS whole project container configuration
-version: "3"
+name: ccts
+
 services:
   postgres:
-    image: postgres
-    healthcheck:
-      test: psql postgres --command "select 1" -U postgres
-    ports:
-      - "5432:5432"
+    image: postgres:16.14-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    environment:
+      POSTGRES_DB: pact
+      POSTGRES_USER: pact
+      POSTGRES_PASSWORD: ${PACT_DB_PASSWORD:-ccts-local-postgres}
     volumes:
-      - postgres-volume:/var/lib/postgresql/data
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: postgres
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pact -d pact"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
-  pact_broker:
-    image: pactfoundation/pact-broker
-    ports:
-      - "10141:9292"
+  pact-broker:
+    image: pactfoundation/pact-broker:2.137.0-pactbroker2.118.0@sha256:02e4cb14d565bd88817248724c1476041276188100111409fef0c506e19ad4b3
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
-      PACT_BROKER_DATABASE_URL_ENVIRONMENT_VARIABLE_NAME: DATABASE_URL
-      DATABASE_URL: "postgres://postgres:password@postgres/postgres"
-      PACT_BROKER_DATABASE_USERNAME: postgres
-      PACT_BROKER_DATABASE_PASSWORD: password
       PACT_BROKER_DATABASE_HOST: postgres
-      PACT_BROKER_DATABASE_NAME: postgres
+      PACT_BROKER_DATABASE_NAME: pact
+      PACT_BROKER_DATABASE_USERNAME: pact
+      PACT_BROKER_DATABASE_PASSWORD: ${PACT_DB_PASSWORD:-ccts-local-postgres}
       PACT_BROKER_PORT: "9292"
-      PACT_BROKER_LOG_LEVEL: INFO
+      PACT_BROKER_BASE_URL: "http://pact-broker:9292 http://127.0.0.1:${PACT_BROKER_PORT:-10141} http://localhost:${PACT_BROKER_PORT:-10141}"
+      PACT_BROKER_BASIC_AUTH_USERNAME: ${PACT_BROKER_USERNAME:-ccts}
+      PACT_BROKER_BASIC_AUTH_PASSWORD: ${PACT_BROKER_PASSWORD:-ccts-local-pact}
+      PACT_BROKER_BASIC_AUTH_READ_ONLY_USERNAME: ${PACT_BROKER_READER_USERNAME:-ccts-reader}
+      PACT_BROKER_BASIC_AUTH_READ_ONLY_PASSWORD: ${PACT_BROKER_READER_PASSWORD:-ccts-local-pact-reader}
+      PACT_BROKER_PUBLIC_HEARTBEAT: "true"
+    ports:
+      - "127.0.0.1:${PACT_BROKER_PORT:-10141}:9292"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://pact-broker:9292/diagnostic/status/heartbeat"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
 
   rabbitmq:
-    image: docker.io/bitnami/rabbitmq:3.8
-    ports:
-      # rabbitMQ server port
-      - '10109:5672'
-      # rabbitMq server management port
-      - '10110:15672'
-      # idk what belows use for
-      - '4369:4369'
-      - '25672:25672'
+    image: rabbitmq:4.4.1-management-alpine@sha256:e65f02835cd4c3d2160e5b983e2212be11432b1b4b59602f466e07cec5431e94
+    hostname: rabbitmq
     environment:
-      - RABBITMQ_SECURE_PASSWORD=yes
-      - RABBITMQ_USERNAME=soselab
-      - RABBITMQ_PASSWORD=soselab401
-      # safer disk space
-      - RABBITMQ_DISK_FREE_RELATIVE_LIMIT=1.0
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-ccts}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ccts-local-rabbit}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-10109}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-10110}:15672"
     volumes:
-      # - 'rabbitmq_data:/bitnami'
-      - rabbitmq-volume:/bitnami
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
-#  if use docker volume
-# volumes:
-#   rabbitmq_data:
-#     driver: local
+  mongo:
+    image: mongo:8.0.21@sha256:02d91831f61a3194065e5e88e406f1ffe94b5b4d388f12d8f4444dfe2b1713c9
+    environment:
+      MONGO_INITDB_DATABASE: CCTS
+      MONGO_INITDB_ROOT_USERNAME: ccts-admin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ADMIN_PASSWORD:-ccts-local-mongo-admin}
+      CCTS_MONGO_USERNAME: ${MONGO_USERNAME:-ccts}
+      CCTS_MONGO_PASSWORD: ${MONGO_PASSWORD:-ccts-local-mongo}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - type: bind
+        source: ./mongo-init.js
+        target: /docker-entrypoint-initdb.d/ccts.js
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mongosh --quiet --host mongo --authenticationDatabase CCTS --username "$${CCTS_MONGO_USERNAME}" --password "$${CCTS_MONGO_PASSWORD}" CCTS --eval 'db.runCommand({ping:1}).ok || quit(1)'
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
   ccts:
-    image: ccts
-    ports:
-#    for api endpoint
-    - '58080:58080'
-
-  local-mongodb:
-    image: mongo:latest
-    container_name: local-mongodb
+    build: .
     environment:
-      MONGO_INITDB_DATABASE: CCTS # 這個記得換掉
-    volumes:
-      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
-      - ./mongo-volume:/data/db:Z
+      SPRING_PROFILES_ACTIVE: container
+      SPRING_MONGODB_USERNAME: ${MONGO_USERNAME:-ccts}
+      SPRING_MONGODB_PASSWORD: ${MONGO_PASSWORD:-ccts-local-mongo}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-ccts}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ccts-local-rabbit}
+      CCTS_PACT_BROKER_USERNAME: ${PACT_BROKER_READER_USERNAME:-ccts-reader}
+      CCTS_PACT_BROKER_PASSWORD: ${PACT_BROKER_READER_PASSWORD:-ccts-local-pact-reader}
+      CCTS_RESET_ENABLED: ${CCTS_RESET_ENABLED:-false}
     ports:
-      - 27017:27017
+      - "127.0.0.1:${CCTS_HTTP_PORT:-58080}:58080"
+    volumes:
+      - type: bind
+        source: ${CCTS_MODELS_DIR:-./examples/checkout}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      pact-broker:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:58080/actuator/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
 
+  smoke:
+    image: python:3.13.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+    profiles: [smoke]
+    working_dir: /workspace
+    command: ["python", "/workspace/scripts/smoke.py"]
+    environment:
+      CCTS_URL: http://ccts:58080
+      RABBITMQ_URL: http://rabbitmq:15672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-ccts}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ccts-local-rabbit}
+      PACT_BROKER_URL: http://pact-broker:9292
+      PACT_BROKER_USERNAME: ${PACT_BROKER_USERNAME:-ccts}
+      PACT_BROKER_PASSWORD: ${PACT_BROKER_PASSWORD:-ccts-local-pact}
+    volumes:
+      - ./scripts:/workspace/scripts:ro
+      - ./examples:/workspace/examples:ro
 
 volumes:
-  postgres-volume:
-  rabbitmq-volume:
+  postgres-data:
+  rabbitmq-data:
+  mongo-data:
+  mongo-config:

@@ -1,16 +1,20 @@
 package tw.dfder.ccts.entity.cctsresultmodel;
 
 
+import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
-import tw.dfder.ccts.entity.CCTSStatusCode;
 import tw.dfder.ccts.entity.cctsdocumentmodel.CCTSDocument;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Document(collection = "CCTSTest")
 public class CCTSTest {
+    @Id
+    private String id;
+    private String runId;
+    private Map<String, String> versions = new LinkedHashMap<>();
     private boolean cctsTestResult = false;
     private ArrayList<CCTSResult> results;
 
@@ -29,35 +33,37 @@ public class CCTSTest {
         }
     }
 
-//    public CCTSTest(ArrayList<CCTSDocument> cctsDocuments) {
-//        this.results = new ArrayList<>();
-//        this.documentErrors = new ArrayList<>();
-//        for ( CCTSDocument cctsDocument : cctsDocuments ) {
-//            results.add(new CCTSResult(cctsDocument));
-//        }
-//
-//    }
-
-
     public void addDocumentError(CCTSDocumentError documentError) {
         documentErrors.add(documentError);
     }
     public boolean checkOut() {
-        boolean isAllPassed = true;
-        for ( CCTSResult result : results ) {
-
-            if ( result.checkOut() ) {
-                // pass
-            }else {
-                // any fail
-                isAllPassed = false;
-            }
+        boolean allPassed = !isDuplicatedTitle && documentErrors.isEmpty() && !results.isEmpty();
+        for (CCTSResult result : results) {
+            allPassed = result.checkOut() && allPassed;
         }
-        this.cctsTestResult = isAllPassed;
+        cctsTestResult = allPassed;
         return cctsTestResult;
     }
 
+    public String getId() {
+        return id;
+    }
 
+    public String getRunId() {
+        return runId;
+    }
+
+    public void setRunId(String runId) {
+        this.runId = runId;
+    }
+
+    public Map<String, String> getVersions() {
+        return versions;
+    }
+
+    public void setVersions(Map<String, String> versions) {
+        this.versions = new LinkedHashMap<>(versions);
+    }
 
     public ArrayList<CCTSResult> getResults() {
         return results;
