@@ -8,8 +8,7 @@ import tw.dfder.ccts.entity.cctsresultmodel.CCTSTest;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSTestStage;
 import tw.dfder.ccts.services.CCTSDocumentParser;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.Instant;
 import java.util.ArrayList;
 
 public class CCTSVerifyLevelForm implements ReportExportEngine {
@@ -86,9 +85,8 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
         msg += "# CCTS TEST REPORT" + lineSeparator;
         msg += "# Information:" + lineSeparator;
         msg += "+ Test result: " + (cctsTest.isCctsTestResult() ? "Passed." : "Failed.") + lineSeparator;
-        msg += "+ Test time: " + LocalDateTime
-                .now()
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+        msg += "+ Test time: " + Instant.now() + lineSeparator;
+        msg += "+ Evidence run: " + (cctsTest.getRunId() == null ? "legacy (unscoped)" : cctsTest.getRunId())
                 + lineSeparator;
 
         msg += "# Test Stage Instructions: " + lineSeparator;
@@ -142,7 +140,7 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
                 msg = generateContractVerificationEntityMD(msg, cctsResult);
 
                 msg += "#### " + CCTSTestStage.CONTRACT_TEST_STAGE.getStageName() + lineSeparator;
-                msg = gernerateContractTestResultEntutyMD(msg, cctsResult);
+                msg = generateContractTestResultEntityMD(msg, cctsResult);
 
                 msg += "#### " + CCTSTestStage.EVENTLOG_STAGE.getStageName() + lineSeparator;
                 msg = generateEventLogsVerificationEntityMD(msg, cctsResult);
@@ -219,13 +217,8 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
         return msg;
     }
 
-    private String gernerateContractTestResultEntutyMD(String msg, CCTSResult cctsResult) {
-        boolean testResult = true;
-        for (CCTSStatusCode code: cctsResult.getContractVerificationResults().values()) {
-            if(code != CCTSStatusCode.ALLGREEN){
-                testResult = false;
-            }
-        }
+    private String generateContractTestResultEntityMD(String msg, CCTSResult cctsResult) {
+        boolean testResult = cctsResult.isStagePassed(CCTSTestStage.CONTRACT_TEST_STAGE);
 
         if (testResult){
             msg += "+ Test result: Passed." + lineSeparator;
@@ -276,12 +269,7 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
     }
 
     private String generateContractVerificationEntityMD(String msg, CCTSResult cctsResult) {
-        boolean testResult = true;
-        for (CCTSResultRecord rr: cctsResult.getResultBetweenDeliveryAndContract()) {
-            if(rr.getResultCode() != CCTSStatusCode.ALLGREEN){
-                testResult = false;
-            }
-        }
+        boolean testResult = cctsResult.isStagePassed(CCTSTestStage.CONTRACT_RETRIEVAL_STAGE);
 
         if (testResult){
             msg += "+ Test result: Passed." + lineSeparator;
@@ -342,12 +330,7 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
     }
 
     private String generateEventLogsVerificationEntityMD(String msg, CCTSResult cctsResult) {
-        boolean testResult = true;
-        for (CCTSResultRecord rr: cctsResult.getResultBetweenDeliveryAndEventLogs()) {
-            if(rr.getResultCode() != CCTSStatusCode.ALLGREEN){
-                testResult = false;
-            }
-        }
+        boolean testResult = cctsResult.isStagePassed(CCTSTestStage.EVENTLOG_STAGE);
 
         if (testResult){
             msg += "+ Test result: Passed." + lineSeparator;
@@ -404,12 +387,7 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
     }
 
     private String generatePotentialPathVerificationEntityMD(String msg, CCTSResult cctsResult) {
-        boolean testResult = true;
-        for (CCTSStatusCode code: cctsResult.getPathVerificationResults().values()) {
-            if(code != CCTSStatusCode.ALLGREEN){
-                testResult = false;
-            }
-        }
+        boolean testResult = cctsResult.isStagePassed(CCTSTestStage.PATH_VERIFY_STAGE);
 
         if (testResult){
             msg += "+ Test result: Passed." + lineSeparator;

@@ -1,0 +1,20 @@
+CCTSVersion: "0.12"
+title: Checkout confirmation
+startAt: Checkout opened
+states:
+  - stateName: Checkout opened
+    end: false
+    nextState:
+      stateName: Payment requested
+      provider: order
+      consumer: payment
+      testCaseId: request-payment
+  - stateName: Payment requested
+    end: false
+    nextState:
+      stateName: Checkout confirmed
+      provider: payment
+      consumer: order
+      testCaseId: confirm-payment
+  - stateName: Checkout confirmed
+    end: true

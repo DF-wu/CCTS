@@ -1,19 +1,25 @@
 server:
-  port: 58093
+  port: 58080
+  address: ${CCTS_BIND_ADDRESS:127.0.0.1}
+  shutdown: graceful
 spring:
   data:
     mongodb:
-      uri:
+      auto-index-creation: true
+  mongodb:
+    database: CCTS
   rabbitmq:
-    username: 'soselab'
-    password: 'soselab401'
-    host: 140.121.196.23
-    port: 10109
-    virtual-host: /
     listener:
       simple:
-        # 手動ack, 確保訊息完整處理
         acknowledge-mode: manual
-
-CCTS:
-  pact_broker: http://23.dfder.tw:10141
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+ccts:
+  pact-broker-username: ${CCTS_PACT_BROKER_USERNAME:}
+  pact-broker-password: ${CCTS_PACT_BROKER_PASSWORD:}

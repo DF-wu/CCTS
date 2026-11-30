@@ -1,6 +1,9 @@
 ###### tags: `碩士` 
 
 # *Composite Contract Testing Service* Handbook
+
+> 這份文件保存 2022 年的操作手冊。現行操作方式請參閱 [重現指南](reproduction.md) 和 [維運指南](operations.md)。
+
 > A tool to help Event-driven asynchronized microservice system do intergrated.
 
 

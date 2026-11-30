@@ -9,7 +9,6 @@ import tw.dfder.ccts.entity.cctsdocumentmodel.CCTSDocument;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static java.lang.System.lineSeparator;
@@ -72,10 +71,10 @@ public class CCTSResult {
         this.pathConstructionAndVerificationErrors = new ArrayList<>();
         this.resultBetweenDeliveryAndEventLogs = new ArrayList<>();
         this.resultBetweenDeliveryAndContract = new ArrayList<>();
-        this.contractVerificationResults = new Hashtable<>();
+        this.contractVerificationResults = new LinkedHashMap<>();
         this.passedList = new ArrayList<>();
         this.failedList = new ArrayList<>();
-        this.pathVerificationResults = new Hashtable<>();
+        this.pathVerificationResults = new LinkedHashMap<>();
         this.testProgress = new ArrayList<>();
         List<CCTSTestCase> list = Arrays.asList(
                 new CCTSTestCase(CCTSTestStage.DOCUMENT_STAGE, false),
@@ -187,63 +186,41 @@ public class CCTSResult {
     }
 
 
-    private void gernerateFinalPassedAndFailList() {
-        for(CCTSResultRecord n : Stream.concat(resultBetweenDeliveryAndEventLogs.stream(), resultBetweenDeliveryAndContract.stream())
-                .collect(Collectors.toList())
-        ){
-            if(n.getResultCode().equals(CCTSStatusCode.ALLGREEN)){
-                passedList.add(n);
-            }else {
-                failedList.add(n);
-            }
-        }
+    public Boolean checkOut() {
+        passedList.clear();
+        failedList.clear();
+        Stream.concat(resultBetweenDeliveryAndEventLogs.stream(), resultBetweenDeliveryAndContract.stream())
+                .forEach(record -> {
+                    List<CCTSResultRecord> destination = record.getResultCode() == CCTSStatusCode.ALLGREEN
+                            ? passedList : failedList;
+                    destination.add(record);
+                });
+
+        setStageResult(CCTSTestStage.CONTRACT_RETRIEVAL_STAGE, allRecordsPassed(resultBetweenDeliveryAndContract));
+        setStageResult(CCTSTestStage.CONTRACT_TEST_STAGE, allCodesPassed(contractVerificationResults.values()));
+        setStageResult(CCTSTestStage.EVENTLOG_STAGE, allRecordsPassed(resultBetweenDeliveryAndEventLogs));
+        setStageResult(CCTSTestStage.PATH_VERIFY_STAGE, allCodesPassed(pathVerificationResults.values()));
+        testResult = documentStageVerificationErrors.isEmpty() && pathConstructionAndVerificationErrors.isEmpty()
+                && Arrays.stream(CCTSTestStage.values()).allMatch(this::isStagePassed);
+        return testResult;
     }
 
-    public Boolean checkOut(){
-        gernerateFinalPassedAndFailList();
-        boolean isThisCCTSResultAllPass = true;
+    private static boolean allRecordsPassed(List<CCTSResultRecord> records) {
+        return !records.isEmpty() && records.stream()
+                .allMatch(record -> record.getResultCode() == CCTSStatusCode.ALLGREEN);
+    }
 
-        if( !documentStageVerificationErrors.isEmpty()){
-            // contain errors are pass.
-            isThisCCTSResultAllPass = false;
-            this.testResult = false;
-            return false;
-        }
+    private static boolean allCodesPassed(Collection<CCTSStatusCode> codes) {
+        return !codes.isEmpty() && codes.stream().allMatch(code -> code == CCTSStatusCode.ALLGREEN);
+    }
 
-        if( !pathConstructionAndVerificationErrors.isEmpty()){
-            // contain errors are pass.
-            isThisCCTSResultAllPass = false;
-            this.testResult = false;
-            return false;
-        }
+    public boolean isStagePassed(CCTSTestStage stage) {
+        return testProgress.stream().anyMatch(test -> test.getTestStages() == stage && test.isTestResult());
+    }
 
-
-
-        for (CCTSStatusCode code: contractVerificationResults.values()) {
-            if(code != CCTSStatusCode.ALLGREEN){
-                isThisCCTSResultAllPass = false;
-                this.testResult = isThisCCTSResultAllPass;
-                return isThisCCTSResultAllPass;
-            }
-        }
-        //  path check
-        for (CCTSStatusCode code : pathVerificationResults.values()) {
-            if(code != CCTSStatusCode.ALLGREEN){
-                isThisCCTSResultAllPass = false;
-                return false;
-            }
-        }
-
-        if (failedList.size() == 0 ) {
-            isThisCCTSResultAllPass = true;
-            this.testResult = isThisCCTSResultAllPass;
-            return isThisCCTSResultAllPass;
-
-        }else {
-            this.testResult = false;
-            return false;
-        }
-
+    private void setStageResult(CCTSTestStage stage, boolean passed) {
+        testProgress.stream().filter(test -> test.getTestStages() == stage)
+                .forEach(test -> test.setTestResult(passed));
     }
 
 

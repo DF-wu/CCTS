@@ -1,19 +1,11 @@
 server:
-  port: 58080
+  address: 0.0.0.0
 spring:
-  data:
-    mongodb:
-      uri: mongodb://soselab:soselab401@local-mongodb:27017/CCTS?authSource=CCTS
+  mongodb:
+    host: mongo
+    authentication-database: CCTS
   rabbitmq:
-    username: 'soselab'
-    password: 'soselab401'
     host: rabbitmq
-    port: 5672
-    virtual-host: /
-    listener:
-      simple:
-        # 手動ack, 確保訊息完整處理
-        acknowledge-mode: manual
-
-CCTS:
-  pact_broker: http://pact_broker:9092
+ccts:
+  pact-broker: http://pact-broker:9292
+  documents: file:/models/*.yaml

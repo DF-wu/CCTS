@@ -1,0 +1,121 @@
+{
+  "id": "cctsDocumentIntake",
+  "name": "CCTS document intake",
+  "active": false,
+  "nodes": [
+    {
+      "id": "74e45303-0890-42f9-bb2f-8f1215343e0f",
+      "name": "Receive document",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ccts-document",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "11d948cb-66dd-4212-a748-80d308c0e9b2"
+    },
+    {
+      "id": "f76a32a3-092d-4bd7-a49d-060391916190",
+      "name": "Publish parse request",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "sendMessage",
+        "mode": "exchange",
+        "exchange": "EXCHANGE_CCTS_ORCHESTRATOR",
+        "exchangeType": "topic",
+        "routingKey": "document.parse.requested",
+        "sendInputData": false,
+        "message": "={{ JSON.stringify({ runId: $json.body.runId, html: $json.body.html }) }}",
+        "options": {
+          "durable": true,
+          "persistent": true,
+          "headers": {
+            "header": [
+              {
+                "key": "provider",
+                "value": "document-intake"
+              },
+              {
+                "key": "consumer",
+                "value": "document-extractor"
+              },
+              {
+                "key": "testCaseId",
+                "value": "document.parse.requested"
+              },
+              {
+                "key": "runId",
+                "value": "={{ $json.body.runId }}"
+              },
+              {
+                "key": "CCTSTimestamp",
+                "value": "={{ String(Date.now()) }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "rabbitmq": {
+          "id": "cctsDocumentRabbit",
+          "name": "CCTS experiment RabbitMQ"
+        }
+      }
+    },
+    {
+      "id": "18ad58be-e982-4e85-bca5-d8192355cc46",
+      "name": "Return accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: true } }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive document": {
+      "main": [
+        [
+          {
+            "node": "Publish parse request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish parse request": {
+      "main": [
+        [
+          {
+            "node": "Return accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

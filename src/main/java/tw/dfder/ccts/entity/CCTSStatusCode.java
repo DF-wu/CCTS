@@ -20,28 +20,30 @@ public enum CCTSStatusCode {
     NO_VALID_PATH_FOUND("There is no valid path", 201),
     DELIVERY_NOT_INCLUDED_BY_ANY_PATH("There is delivery not included by any path", 202),
     CYCLIC_PATH_FOUND("There is a circulated path. Please Check CCTS Document.", 203),
+    GRAPH_COMPLEXITY_LIMIT_EXCEEDED("The model exceeds a limit of 256 states, 2048 deliveries or 1024 paths.", 204),
+    REPORT_SIZE_LIMIT_EXCEEDED("The estimated report for this run exceeds 8 MiB. Run fewer models or shorten path labels.", 205),
 
 
     // 300~399,
 //    ERROR_PARTICIPANT("provider or consumer not match CCTS document", 304),
 
-    CONTRACT_RETRIEVE_FAILED("Fail to retrieve contract from pact broker, please check the testCaseId or related setting.",301),
+    CONTRACT_RETRIEVE_FAILED("The selected Pact message contract could not be retrieved from the broker.",301),
 
 
 
     // 400~499,
-    ERROR_NO_EVENT_FOUND("There is no event between the provider and consumer",  400),
-    ERROR_NO_MATCH_TESTCASEID_IN_EVENTLOGS("There is no correspond testCaseId in eventlog for this delivery.",   401),
-    NOT_AT_LEAST_A_VALID_EVENTLOG_COMPOSITION_PATH_FOUND("can't not find a valid path through eventlogs aspect path", 402),
+    ERROR_NO_EVENT_FOUND("No event was recorded for this provider and consumer in the selected evidence.",  400),
+    ERROR_NO_MATCH_TESTCASEID_IN_EVENTLOGS("The selected evidence has events for this route but none has the expected testCaseId.",   401),
+    NOT_AT_LEAST_A_VALID_EVENTLOG_COMPOSITION_PATH_FOUND("The selected evidence contains no strictly timestamp-ordered sequence for this path.", 402),
     PATH_NOT_EVENTLOG_FOUND("There is no corresponded eventlog found for this path", 403),
 
     // 500~599,
 
-    DELIVERY_TESTCASEID_NOT_FOUND_IN_CONTRACT("the testCaseId is not found in contract", 501),
+    DELIVERY_TESTCASEID_NOT_FOUND_IN_CONTRACT("The selected Pact message contract does not contain this testCaseId.", 501),
 
 
     // 600~699
-    CONTREACT_TEST_RESULT_NOT_PASS("The service's contract test hasn't done fully", 600);
+    CONTREACT_TEST_RESULT_NOT_PASS("The broker has no matching successful verification for the selected Pact pair.", 600);
 
 
 

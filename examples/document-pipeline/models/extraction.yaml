@@ -1,0 +1,20 @@
+CCTSVersion: "0.12"
+title: Document extraction over RabbitMQ
+startAt: Document accepted
+states:
+  - stateName: Document accepted
+    end: false
+    nextState:
+      stateName: Extraction requested
+      provider: document-intake
+      consumer: document-extractor
+      testCaseId: document.parse.requested
+  - stateName: Extraction requested
+    end: false
+    nextState:
+      stateName: Extracted text delivered
+      provider: document-extractor
+      consumer: result-client
+      testCaseId: document.parse.completed
+  - stateName: Extracted text delivered
+    end: true

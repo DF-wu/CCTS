@@ -1,0 +1,59 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.47.7@sha256:b4b90747b81fcda7e76550c0d3aa7f0f64917a1e9573cff40d6834eaf2e0f8ea
+    init: true
+    entrypoint: ["/bin/sh", "/experiment/start.sh"]
+    environment:
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_EDITOR_BASE_URL: http://n8n:5678
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-ccts}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ccts-local-rabbit}
+    volumes:
+      - ./examples/document-pipeline/workflows:/experiment:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      tika:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(response => { if (!response.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  tika:
+    image: apache/tika:4.2.0-2@sha256:0f0fbd7f053a2a9941b816ce6d6974493f5527f40c4d3491f9c2cecec30e612c
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9998;
+          printf 'GET /version HTTP/1.0\r\n\r\n' >&3;
+          read -r protocol code reason <&3;
+          test "$$code" = 200
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  document-experiment:
+    profiles: [document-pipeline]
+    build: ./examples/document-pipeline
+    entrypoint: [python, /workspace/examples/document-pipeline/run.py]
+    environment:
+      PYTHONPATH: /workspace/scripts
+      CCTS_URL: http://ccts:58080
+      RABBITMQ_URL: http://rabbitmq:15672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-ccts}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ccts-local-rabbit}
+      PACT_BROKER_URL: http://pact-broker:9292
+      PACT_BROKER_USERNAME: ${PACT_BROKER_USERNAME:-ccts}
+      PACT_BROKER_PASSWORD: ${PACT_BROKER_PASSWORD:-ccts-local-pact}
+    volumes:
+      - .:/workspace:ro
