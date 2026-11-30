@@ -1,331 +1,60 @@
-<p align="center">
-  <img src="/imgs/logo.png" width="480" alt="CCTS logo" />
-</p>
+# Composite Contract Testing Service (CCTS)
 
-<h1 align="center">Composite Contract Testing Service (CCTS)</h1>
+CCTS checks whether the messages exchanged by an event-driven microservice system satisfy its published consumer contracts and follow the state transitions expected for a business scenario.
 
-<p align="center">
-  Contract + Event Log validation for event-driven microservices
-</p>
+In a checkout, two services can agree on the format of a payment request and a payment confirmation, even if a particular execution emits the confirmation first. CCTS checks both the Pact Broker evidence for the selected application versions and the order of matching RabbitMQ event records.
 
-<p align="center">
-  <img alt="Java" src="https://img.shields.io/badge/Java-17-2ea44f" />
-  <img alt="Spring Boot" src="https://img.shields.io/badge/Spring_Boot-2.6.7-6db33f" />
-  <img alt="Maven" src="https://img.shields.io/badge/Build-Maven-c71a36" />
-  <img alt="RabbitMQ" src="https://img.shields.io/badge/Messaging-RabbitMQ-ff6600" />
-  <img alt="MongoDB" src="https://img.shields.io/badge/Database-MongoDB-47a248" />
-  <img alt="Pact Broker" src="https://img.shields.io/badge/Contract-Pact_Broker-6f42c1" />
-</p>
+**繁體中文**　CCTS 源自國立臺灣海洋大學碩士研究「事件驅動微服務系統之契約測試及端到端測試方法研究」。它結合消費者驅動契約、狀態模型與事件紀錄，檢查跨服務交易中的訊息相容性與執行順序。[學位論文書目與摘要](https://hdl.handle.net/11296/2qgj97) · [研究方法與實驗範圍](doc/research.md)
 
----
+## Run the example
 
-## Table of Contents
+You need Git, Docker Engine or Docker Desktop, and Docker Compose v2. Java, Maven, and Python run in containers.
 
-- [What is CCTS](#what-is-ccts)
-- [Why CCTS](#why-ccts)
-- [Architecture](#architecture)
-- [Verification Flow](#verification-flow)
-- [Quick Start](#quick-start)
-- [API](#api)
-- [Input Specifications](#input-specifications)
-- [Configuration](#configuration)
-- [Project Structure](#project-structure)
-- [Troubleshooting](#troubleshooting)
-- [Related Repositories](#related-repositories)
-- [Research Background](#research-background)
-
----
-
-## What is CCTS
-
-**CCTS** is a verification service for **event-driven microservice systems**.
-
-It combines:
-
-- **Consumer-driven contract testing** (Pact)
-- **Event-log sequence validation** (runtime reality)
-- **State-machine based flow assertions** (SAGA-style scenarios)
-
-In short, CCTS checks that your services not only agree on message contracts, but also behave correctly in real end-to-end execution.
-
----
-
-## Why CCTS
-
-Traditional tests usually cover either API contracts or endpoint behavior. In event-driven systems, that is often not enough.
-
-CCTS targets these gaps:
-
-- verifies whether expected cross-service event transitions actually occur,
-- detects missing/incomplete contract verification between services,
-- validates runtime event ordering against expected saga paths,
-- surfaces static scenario modeling issues (isolated states, cyclic references, invalid transitions).
-
----
-
-## Architecture
-
-<p align="center">
-  <img src="/imgs/architecture.svg" width="700" alt="CCTS architecture" />
-</p>
-
-### Key components
-
-- **CCTS service**: document parser, verification engine, report exporter
-- **RabbitMQ**: event transport + event-log collection source
-- **Pact Broker**: contract and verification status source
-- **MongoDB**: CCTS documents, event logs, and test result storage
-
----
-
-## Verification Flow
-
-<p align="center">
-  <img src="/imgs/user_process.svg" width="260" alt="CCTS user flow" />
-</p>
-
-### 1) Static verification
-
-- parse CCTS documents
-- validate schema and required fields
-- verify state graph consistency
-- construct potential paths
-- detect isolated/cyclic states
-
-### 2) Dynamic verification
-
-- retrieve related contracts from Pact Broker
-- verify contract-test completion status (`can-i-deploy` style check)
-- verify event-log existence for each message delivery
-- validate timestamp-ordered event path against expected flow
-
-### 3) Report output
-
-- generate readable test result report (Markdown-based)
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Docker + Docker Compose
-- Maven
-- JDK 17 (for local JVM run)
-
-### Recommended startup (all-in-one)
-
-```bash
-sh start-CCTS.sh
+```sh
+git clone https://github.com/DF-wu/CCTS.git
+cd CCTS
+sh scripts/smoke.sh
 ```
 
-`start-CCTS.sh` performs:
+The script builds CCTS and runs its unit tests, starts a temporary Pact Broker, PostgreSQL, RabbitMQ, and MongoDB stack, and publishes a synthetic two-message checkout. It checks that the ordered run passes and that CCTS rejects reversed events, equal timestamps, evidence split across runs, and an application version without successful contract verification. On exit it removes the test stack and its volumes.
 
-1. `docker compose down`
-2. `sh build.sh`
-3. `docker compose up -d`
+To keep a stack running and try the API yourself:
 
-`build.sh` performs:
-
-1. `mvn -T 1C clean install -Dmaven.test.skip=true`
-2. copy `target/CCTS-0.0.1.jar` to `app.jar`
-3. build docker image `ccts`
-4. `docker compose up -d`
-
-### Default ports (`docker-compose.yml`)
-
-| Service | Port | Purpose |
-|---|---:|---|
-| CCTS API | `58080` | Main HTTP API |
-| RabbitMQ AMQP | `10109` | Messaging |
-| RabbitMQ UI | `10110` | Management console |
-| Pact Broker | `10141` | Contract broker |
-| MongoDB | `27017` | Data storage |
-
----
-
-## API
-
-> Source: `src/main/java/tw/dfder/ccts/controller/Controller.java`
-
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/conductCCTSTest` | Run CCTS verification |
-| `POST` | `/cleanDB` | Clean CCTS document/event data |
-
-### Example: run verification
-
-```bash
-curl -X POST http://localhost:58080/conductCCTSTest
+```sh
+docker compose up --build --wait
+docker compose --profile smoke run --rm --no-deps smoke
+curl -fsS http://127.0.0.1:58080/actuator/health
+curl -fsS 'http://127.0.0.1:58080/api/v1/evidence?runId=ordered'
+curl -fsS http://127.0.0.1:58080/api/v1/verifications \
+  -H 'Content-Type: application/json' \
+  -d '{"runId":"ordered","serviceVersions":{"order":"1.0.0","payment":"1.0.0"}}'
+docker compose down
 ```
 
-### Example: clean CCTS DB data
+The example returns `"passed": true` and per-stage verdicts. The fixture uses fixed run IDs. Run the fixture once per fresh demo stack. See the operations guide for port overrides, storage, and cleanup. [Operations guide](doc/operations.md)
 
-```bash
-curl -X POST http://localhost:58080/cleanDB
-```
+## How verification works
 
----
+1. CCTS reads a YAML state model and enumerates paths between a start state and terminal states. Edges name a provider, a consumer, and the Pact message description.
+2. CCTS retrieves the published message Pact and checks the Pact Broker compatibility matrix for the declared application versions.
+3. CCTS finds matching event records for the requested run. Each modeled path needs an observed subsequence with strictly increasing timestamps. The JSON report includes the outcome of the document, path, contract, and event checks.
 
-## Input Specifications
+The verifier operates on recorded evidence. A pass is conditional on accurate producer timestamps, complete instrumentation, and correct run and version identifiers. The engine supports directed acyclic models and all-path coverage, with explicit limits on model and path size. [API, YAML model, and event headers](doc/api.md) · [Assumptions and limitations](doc/research.md)
 
-### A) CCTS Message Specification (event metadata)
+## Documentation
 
-Each event should include these metadata keys:
+| Reader | Start here |
+| --- | --- |
+| I want to try CCTS or run the tests | [Reproduction guide](doc/reproduction.md) |
+| I want to model my own services | [API and inputs](doc/api.md) · [Checkout YAML](examples/checkout/checkout.yaml) |
+| I want to operate CCTS | [Configuration, migration, and troubleshooting](doc/operations.md) |
+| I want to understand the thesis | [Research background](doc/research.md) · [Related work and open-source implementations](doc/related-work.md) |
+| I want to contribute | [Contribution guide](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) |
 
-| Key | Meaning |
-|---|---|
-| `provider` | Producer service name |
-| `consumer` | Consumer service name |
-| `testCaseID` | Contract test case identifier |
-| `CCTSTimestamp` | Event timestamp in milliseconds |
+The thesis-era [handbook](doc/Composite%20Contract%20Testing%20Service%20Handbook.md), [developer notes](doc/CCTS_Develope.md), sample models, and MongoDB exports are retained for historical reference.
 
-### B) CCTS Document Specification (state-flow definition)
+## Citation and license
 
-Core fields:
+Cite the software using the exact Git commit or release tag you used. The citation file includes the APSEC paper. The thesis has a separate catalog record. [CITATION.cff](CITATION.cff) · [APSEC paper](https://doi.org/10.1109/APSEC57359.2022.00064) · [Master's thesis](https://hdl.handle.net/11296/2qgj97)
 
-- `CCTSVersion`
-- `title`
-- `startAt`
-- `states` (array of state nodes)
-- `nextState` or `options` (branching)
-- `end` (`True`/`False`)
-
-Minimal example:
-
-```yaml
-CCTSVersion: "0.12"
-title: demo case
-startAt: Top-up Event initialized
-states:
-  - stateName: Top-up Event initialized
-    comment: initial state
-    end: False
-    nextState:
-      stateName: payment
-      testCaseId: t-orc-payment-01
-      provider: orchestrator
-      consumer: paymentService
-  - stateName: payment
-    comment: make payment
-    end: False
-    options:
-      - stateName: Payment processed
-        testCaseId: t-payment-orc-01
-        provider: paymentService
-        consumer: orchestrator
-      - stateName: Payment failed
-        testCaseId: t-payment-orc-02
-        provider: paymentService
-        consumer: orchestrator
-```
-
-Detailed handbook:
-
-- `doc/Composite Contract Testing Service Handbook.md`
-- HackMD mirror: <https://hackmd.io/HRG1J7HkREqNM2qw0PxB0g>
-
----
-
-## Configuration
-
-### Container profile
-
-File: `src/main/resources/application-container.yml`
-
-- app port: `58080`
-- MongoDB URI:
-  `mongodb://soselab:soselab401@local-mongodb:27017/CCTS?authSource=CCTS`
-- RabbitMQ: `rabbitmq:5672`
-- Pact Broker URL currently set to: `http://pact_broker:9092`
-
-### Local profile
-
-File: `src/main/resources/application.yml`
-
-- app port: `58093`
-- RabbitMQ: `140.121.196.23:10109`
-- Pact Broker: `http://23.dfder.tw:10141`
-
-> Tune all endpoints and credentials before running in your environment.
-
----
-
-## Project Structure
-
-<p align="center">
-  <img src="/imgs/file_structure.JPG" alt="file structure" />
-</p>
-
-| Path | Description |
-|---|---|
-| `src/main/java` | Core service logic (parser, verifier, report, connectors) |
-| `src/main/resources/CCTSDocuments` | Active CCTS case examples |
-| `src/main/resources/inactiveDocument` | Inactive / negative-case examples |
-| `src/test/java` | Integration test entry |
-| `doc` | Handbook and design notes |
-| `database_dump` | Sample dump data |
-| `docker-compose.yml` | Local integrated stack |
-| `build.sh`, `start-CCTS.sh` | Build and bootstrap scripts |
-
----
-
-## Troubleshooting
-
-### `./mvnw` permission denied
-
-Use:
-
-```bash
-sh mvnw test
-```
-
-or grant execute permission:
-
-```bash
-chmod +x mvnw
-./mvnw test
-```
-
-### `Failed to load ApplicationContext` / invalid Mongo URI during test
-
-This typically means Mongo configuration is empty or invalid in current profile.
-
-Check:
-
-- `src/main/resources/application.yml`
-- `src/main/resources/application-container.yml`
-
-### Pact Broker connectivity issues
-
-Validate:
-
-- service URL (`CCTS.pact_broker`)
-- compose/network port mapping
-- broker container health
-
----
-
-## Related Repositories
-
-- CCTS: <https://github.com/DF-wu/CCTS>
-- Pact Broker boilerplate used during development: <https://github.com/DF-wu/ContractTestingBoilerplate/tree/master>
-- RabbitMQ template used during development: <https://github.com/DF-wu/RabbitMQ_server>
-
-PDVPS-based PoC services:
-
-- Orchestrator: <https://github.com/DF-wu/CCTS_poc_orchestrator>
-- Point Service: <https://github.com/DF-wu/CCTS_poc_points>
-- Payment Service: <https://github.com/DF-wu/CCTS_poc_payment>
-- Logging Service: <https://github.com/DF-wu/CCTS_poc_logging>
-
----
-
-## Research Background
-
-This repository is based on the thesis:
-
-**Study on Contract Testing and End-to-End Testing for Event-driven Microservice Systems**  
-National Taiwan Ocean University, 2022.
-
-The research proposes CCTS as a practical method to combine contract testing with event-log path validation in event-driven microservices.
+CCTS is distributed under Apache-2.0. Publications and separately linked repositories carry their own terms. [License](LICENSE)

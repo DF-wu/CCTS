@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use CCTS in research, cite the software revision and the associated publication."
+type: software
+title: "Composite Contract Testing Service (CCTS)"
+authors:
+  - family-names: Wu
+    given-names: Chu-Fei
+repository-code: "https://github.com/DF-wu/CCTS"
+license: Apache-2.0
+keywords:
+  - event-driven microservices
+  - consumer-driven contract testing
+  - state models
+preferred-citation:
+  type: conference-paper
+  title: "Testing for Event-Driven Microservices Based on Consumer-Driven Contracts and State Models"
+  authors:
+    - family-names: Wu
+      given-names: Chu-Fei
+    - family-names: Ma
+      given-names: Shang-Pin
+    - family-names: Shau
+      given-names: An-Chi
+    - family-names: Yeh
+      given-names: Hang-Wei
+  collection-title: "2022 29th Asia-Pacific Software Engineering Conference (APSEC)"
+  year: 2022
+  month: 12
+  start: 467
+  end: 471
+  publisher:
+    name: IEEE
+  doi: "10.1109/APSEC57359.2022.00064"

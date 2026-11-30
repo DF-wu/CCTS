@@ -1,5 +1,8 @@
 ###### tags: `碩士` `pact`
 # CCTS Develope
+
+> 這份文件保存 2022 年的開發筆記。現行建置、設定與 API 請參閱 [README](../README.md) 和 [API 指南](api.md)。
+
 [TOC]
 
 
@@ -795,4 +798,4 @@ parser 判斷規則要說明
 + path -> delievery
 + output -> markdown
 + global repo for share CCTS spec document and related script
-+ 整理一份漂亮的文件出來給老師 
++ 整理一份漂亮的文件出來給老師
