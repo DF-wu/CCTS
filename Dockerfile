@@ -6,7 +6,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked,id=ccts-maven \
     mvn -B -ntp verify
 
-FROM eclipse-temurin:17-jre-noble@sha256:ad806840ae514b83d3d8e3a00a5c1b7302fb0a6ae02bbbaf8a8bf1ffdf5367c6
+FROM eclipse-temurin:24-jre-noble@sha256:b416d02335e702b0403ff280de9475a3348e29382285969c9d4e17862ce632e7
 WORKDIR /app
 COPY --from=build /build/target/CCTS-*.jar /app/ccts.jar
 LABEL org.opencontainers.image.source="https://github.com/DF-wu/CCTS" \
