@@ -1,7 +1,6 @@
 package tw.dfder.ccts.services.reportexporter;
 
 import tw.dfder.ccts.entity.CCTSStatusCode;
-import tw.dfder.ccts.entity.cctsdocumentmodel.NextState;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSResult;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSResultRecord;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSTest;
@@ -9,7 +8,6 @@ import tw.dfder.ccts.entity.cctsresultmodel.CCTSTestStage;
 import tw.dfder.ccts.services.CCTSDocumentParser;
 
 import java.time.Instant;
-import java.util.ArrayList;
 
 public class CCTSVerifyLevelForm implements ReportExportEngine {
 
@@ -107,7 +105,6 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
         msg += "# Integration Test results:" + lineSeparator;
         for (CCTSResult cctsResult : cctsTest.getResults()) {
 
-            ArrayList<ArrayList<NextState>> paths = new ArrayList<>();
             // possible branch : 00 10 11
             if(cctsResult.getTestProgress().get(0).isTestResult() && cctsResult.getTestProgress().get(1).isTestResult()){
                 // 11
@@ -118,8 +115,7 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
                     msg += "    + " + service + lineSeparator;
                 }
                 msg += "+ Number of Message Deliveries: " + CCTSDocumentParser.findDeliveryList(cctsResult.getDocument()).size() + lineSeparator;
-                CCTSDocumentParser.pathFinder(cctsResult.getDocument(), cctsResult.getDocument().findSimpleState(cctsResult.getDocument().getStartAt()), new ArrayList<>(), paths);
-                msg += "+ Number of Potential Paths: " + paths.size() + lineSeparator;
+                msg += "+ Number of Potential Paths: " + cctsResult.getPathVerificationResults().size() + lineSeparator;
                 // add potential path
                 for (String pathName : cctsResult.getPathVerificationResults().keySet() ) {
                     msg += "    + " + pathName + lineSeparator;
@@ -159,7 +155,6 @@ public class CCTSVerifyLevelForm implements ReportExportEngine {
                     msg += "    + " + service + lineSeparator;
                 }
                 msg += "+ Number of Message Deliveries: " + CCTSDocumentParser.findDeliveryList(cctsResult.getDocument()).size() + lineSeparator;
-                CCTSDocumentParser.pathFinder(cctsResult.getDocument(), cctsResult.getDocument().findSimpleState(cctsResult.getDocument().getStartAt()), new ArrayList<>(), paths);
 
                 msg += "### Test result Details: " + lineSeparator;
 

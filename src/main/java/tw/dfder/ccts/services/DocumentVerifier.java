@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,7 +32,15 @@ public class DocumentVerifier {
         return documentParser.parseDocuments(test);
     }
 
+    record ValidatedScenario(CCTSResult result, List<ArrayList<NextState>> paths) {}
+
     public CCTSTest verifyDirector(CCTSTest test) {
+        validateScenarios(test);
+        return test;
+    }
+
+    List<ValidatedScenario> validateScenarios(CCTSTest test) {
+        List<ValidatedScenario> validated = new ArrayList<>();
         long remainingReportBytes = MAX_ESTIMATED_REPORT_BYTES;
         for (CCTSResult result : test.getResults()) {
             CCTSDocument document = result.getDocument();
@@ -56,8 +65,9 @@ public class DocumentVerifier {
             }
             remainingReportBytes -= reportSize;
             result.getTestProgress().get(1).setTestResult(true);
+            validated.add(new ValidatedScenario(result, paths));
         }
-        return test;
+        return validated;
     }
 
     private CCTSStatusCode verifyDocument(CCTSDocument document) {

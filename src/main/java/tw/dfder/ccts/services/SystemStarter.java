@@ -2,13 +2,11 @@ package tw.dfder.ccts.services;
 
 import org.springframework.stereotype.Component;
 import tw.dfder.ccts.entity.CCTSStatusCode;
-import tw.dfder.ccts.entity.cctsresultmodel.CCTSResult;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSTest;
 import tw.dfder.ccts.repository.CCTSTestRepository;
 import tw.dfder.ccts.services.reportexporter.CCTSVerifyLevelForm;
 import tw.dfder.ccts.services.reportexporter.PreDocumentLevelForm;
 
-import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
@@ -40,23 +38,17 @@ public class SystemStarter {
         test.setRunId(runId);
         test.setVersions(versions);
         if (documentVerifier.prepareDocumentVerify(test) == CCTSStatusCode.ALLGREEN) {
-            documentVerifier.verifyDirector(test);
-            List<CCTSResult> validScenarios = test.getResults().stream()
-                    .filter(result -> result.getTestProgress().get(0).isTestResult()
-                            && result.getTestProgress().get(1).isTestResult())
-                    .toList();
+            var validScenarios = documentVerifier.validateScenarios(test);
             if (runId != null) {
                 var missing = new TreeSet<String>();
-                validScenarios.forEach(result ->
-                        missing.addAll(CCTSDocumentParser.findAllParticipants(result.getDocument())));
+                validScenarios.forEach(scenario ->
+                        missing.addAll(CCTSDocumentParser.findAllParticipants(scenario.result().getDocument())));
                 missing.removeAll(versions.keySet());
                 if (!missing.isEmpty()) {
                     throw new MissingVersionsException("Missing serviceVersions for " + String.join(", ", missing));
                 }
             }
-            for (CCTSResult result : validScenarios) {
-                cctsVerifier.verifyCCTSDelivery(result, runId, versions);
-            }
+            cctsVerifier.verifyScenarios(validScenarios, runId, versions);
             test.checkOut();
         }
         return testRepository.save(test);

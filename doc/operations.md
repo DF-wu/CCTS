@@ -50,6 +50,8 @@ The service performs evaluations synchronously. Run it behind access controls an
 
 - MongoDB persists captured metadata in `EventLogs` and evaluations in `CCTSTest`, including the scenarios and verdict. On startup, CCTS creates the `ccts_event_run_id` index in the configured database for scoped verification and evidence counts. The HTTP API returns new evaluation results at creation time. Save JSON results for long-term inspection alongside the model, workload, and app versions.
 - CCTS acknowledges valid evidence after MongoDB persists it. It rejects malformed headers without requeue and requests redelivery after a persistence failure. A redelivery can add another observation. Check the evidence count after the workload finishes.
+- Each evaluation [streams](https://docs.spring.io/spring-data/mongodb/reference/repositories/query-methods-details.html#repositories.query-streaming) the run once and keeps distinct timestamps for modeled interactions in memory. A large number of matching observations still costs heap. Use fresh, finite batches and a retention policy, especially for unscoped legacy events.
+- Finish publishing events and Pact results before submitting the request. A shared event index and one lookup per directed pair do not make a [point-in-time read](https://www.mongodb.com/docs/manual/core/read-isolation-consistency-recency/) across MongoDB and Pact Broker. Keep inputs stable until the response arrives. Retry a failed Broker lookup with a new evaluation.
 - Pact Broker stores contracts and provider verification history in PostgreSQL. Save both databases for a coherent backup and record the corresponding model revision and dependency versions. Test restore into an isolated environment.
 
 ## Diagnose a run

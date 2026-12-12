@@ -19,6 +19,7 @@ import tw.dfder.ccts.services.pact_broker.PactBrokerBusyBox.PactEvidence;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -39,7 +40,7 @@ class CCTSVerifierTest {
 
     @Test
     void acceptsTheEpochAndMatchesEventsByTimeRatherThanInsertionOrder() {
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "response", "payment", "gateway"),
                 event(0, "request", "gateway", "payment")));
 
@@ -52,7 +53,7 @@ class CCTSVerifierTest {
 
     @Test
     void distinguishesAnAbsentEventFromAnIncorrectTestCaseIdOnTheSameRoute() {
-        when(events.findByRunId(null)).thenReturn(List.of(event(1, "wrong", "gateway", "payment")));
+        when(events.streamByRunId(null)).thenReturn(Stream.of(event(1, "wrong", "gateway", "payment")));
 
         CCTSResult result = verifier.verifyCCTSDelivery(resultFor(model()));
 
@@ -64,8 +65,8 @@ class CCTSVerifierTest {
 
     @Test
     void neverCompletesTheSelectedRunUsingLegacyEvidence() {
-        when(events.findByRunId(RUN)).thenReturn(List.of(event(1, "request", "gateway", "payment")));
-        when(events.findByRunId(null)).thenReturn(List.of(event(2, "response", "payment", "gateway")));
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(event(1, "request", "gateway", "payment")));
+        when(events.streamByRunId(null)).thenReturn(Stream.of(event(2, "response", "payment", "gateway")));
 
         CCTSResult scoped = verifier.verifyCCTSDelivery(resultFor(model()), RUN);
         CCTSResult legacy = verifier.verifyCCTSDelivery(resultFor(model()));
@@ -76,7 +77,7 @@ class CCTSVerifierTest {
 
     @Test
     void tiedTimestampsCannotProveASequence() {
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(2, "request", "gateway", "payment"),
                 event(2, "response", "payment", "gateway")));
 
@@ -93,7 +94,7 @@ class CCTSVerifierTest {
         CCTSDocument document = model();
         document.findSimpleState("charging").setNextState(delivery("retry", "payment", "gateway", "response"));
         document.getStates().add(state("retry", delivery("end", "gateway", "payment", "request")));
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "request", "gateway", "payment"),
                 event(2, "response", "payment", "gateway"),
                 event(1, "request", "gateway", "payment")));
@@ -101,7 +102,7 @@ class CCTSVerifierTest {
         CCTSResult failed = verifier.verifyCCTSDelivery(resultFor(document), RUN);
         assertThat(failed.isTestResult()).isFalse();
 
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "request", "gateway", "payment"),
                 event(2, "response", "payment", "gateway"),
                 event(3, "request", "gateway", "payment")));
@@ -120,7 +121,7 @@ class CCTSVerifierTest {
         Contract contract = pact("response").contract();
         contract.getTestCaseIds().add("declined");
         when(broker.getEvidence("payment", "gateway", Map.of())).thenReturn(new PactEvidence(contract, true));
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "request", "gateway", "payment"),
                 event(2, "response", "payment", "gateway")));
 
@@ -129,7 +130,7 @@ class CCTSVerifierTest {
                 CCTSStatusCode.ALLGREEN, CCTSStatusCode.NOT_AT_LEAST_A_VALID_EVENTLOG_COMPOSITION_PATH_FOUND);
         assertThat(failed.isTestResult()).isFalse();
 
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "request", "gateway", "payment"),
                 event(2, "response", "payment", "gateway"),
                 event(3, "declined", "payment", "gateway")));
@@ -139,7 +140,7 @@ class CCTSVerifierTest {
 
     @Test
     void requiresCurrentPactEvidenceEvenWithACompleteEventPath() {
-        when(events.findByRunId(RUN)).thenReturn(List.of(
+        when(events.streamByRunId(RUN)).thenReturn(Stream.of(
                 event(1, "request", "gateway", "payment"), event(2, "response", "payment", "gateway")));
         Map<String, String> versions = Map.of("gateway", "gateway-version", "payment", "payment-version");
         when(broker.getEvidence("gateway", "payment", versions))

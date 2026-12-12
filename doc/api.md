@@ -31,12 +31,14 @@ states:
 - Each state has a unique `stateName`, optional `comment`, and an optional Boolean `end` that defaults to `false`. A nonterminal state has either one `nextState` or a nonempty `options` list of transitions. A terminal state has `end: true` and no outgoing transitions.
 - Each transition has a target `stateName`, a `provider`, a `consumer`, and a `testCaseId` equal to the Pact interaction description. Names and IDs are case-sensitive and nonblank. The provider of a succeeding transition must match the consumer of the transition that precedes it.
 - All states must be reachable from `startAt`. Targets must exist, cycles are invalid, and the graph must have at least one nonempty path to a terminal state.
-- Each model is limited to 256 states, 2,048 transitions, 1,024 complete paths, and 262,144 YAML code points. Duplicate mapping keys, collection aliases, and custom YAML tags are rejected.
+- Each model is limited to 256 states, 2,048 transitions, 1,024 complete paths, and 262,144 YAML code points. Duplicate mapping keys, YAML aliases (scalar or collection), and custom YAML tags are rejected. Replace an alias such as `*service` with its literal value. Quote it as `'*service'` only if the name itself starts with an asterisk.
 - Each evaluation accepts up to 16 model files and 1 MiB of combined UTF-8 YAML. The estimated report budget is 8 MiB across all models. Model names and transition identifiers cannot contain NUL characters.
 
 ## Pact evidence
 
 For each directed pair, publish a Pact message contract from the consumer and run the provider verifier against that pact. Set the consumer version at publication and the provider version when publishing the verification result. The v1 API selects the versions you supply. The broker must contain both the exact interaction description and successful compatibility evidence for that version pair. Use the same participant spelling in the YAML, Pact files, and event headers. [Publishing pacts](https://docs.pact.io/pact_broker/publishing_and_retrieving_pacts) · [Provider verification results](https://docs.pact.io/pact_broker/advanced_topics/provider_verification_results)
+
+The matrix result must identify a verification resource for that same provider and consumer. CCTS extracts the Pact content hash from the [Broker verification path](https://github.com/pact-foundation/pact_broker/blob/master/lib/pact_broker/api/pact_broker_urls.rb#L140-L177) and retrieves that content from the configured Broker. It does not follow the advertised host. A missing or malformed verification link cannot pass the contract test, even if the interaction exists in the consumer's published pact.
 
 ## RabbitMQ evidence
 
@@ -54,6 +56,12 @@ Publish the observed messages to the durable topic exchange `EXCHANGE_CCTS_ORCHE
 Allocate a fresh `runId` for each evaluation batch and attach it only to observations for that batch. The same batch can include several executions when the evaluation needs coverage of alternate modeled paths. Each path needs an ordered subsequence of matching `provider`, `consumer`, and `testCaseId` records in that batch. Strictly increasing timestamps are required within the subsequence. Two records with equal timestamps cannot establish the order of two consecutive steps. Evidence between steps may be unrelated.
 
 Producer timestamps express the order supplied by instrumentation. Use synchronized clocks or a test harness that assigns coherent timestamps. The verifier does not observe consumer execution or validate payloads from the event headers. Pact verification supplies separate message contract evidence.
+
+## Multiple models in one request
+
+CCTS reads the selected run once and looks up each directed service pair once per evaluation. Models that share a pair use the same Pact result, including a failed lookup. Each scenario still reports only its own pairs, interactions and paths. A later request reads fresh evidence, even for the same `runId`.
+
+For example, suppose two models require `request` and `retry` respectively on the same order-to-payment route. Both events are present but the verified Pact lists only `request`. The second model fails the interaction check and the overall verdict is false. CCTS cannot combine two different Pact revisions for that pair to pass the evaluation. [Executable example](../src/test/java/tw/dfder/ccts/services/SystemStarterTest.java)
 
 ## HTTP calls
 

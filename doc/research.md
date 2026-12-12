@@ -16,6 +16,14 @@ Section 3-2 of the thesis defines the static and dynamic checks. Section 3-2-1 s
 2. **Message contracts.** The verifier checks whether the scenario's message transitions have Pact interactions and consults Pact Broker for provider verification. The v1 API requires explicit application versions to select verification evidence for each consumer and provider pair. Pact contract tests generate the verification evidence upstream of CCTS. [Pact verification matrix](https://docs.pact.io/pact_broker/can_i_deploy)
 3. **Observed paths.** Every enumerated path requires a subsequence of recorded events. Each transition matches the exact provider, consumer, and `testCaseId`. Timestamps must increase strictly along the selected subsequence. Other events in the evidence set can be skipped. The v1 API selects the evidence batch by `runId`. [Event verifier](../src/main/java/tw/dfder/ccts/services/CCTSVerifier.java) · [API](api.md)
 
+## Evidence and interpretation
+
+Sections 3-2-5 through 3-2-7 of the [thesis](https://hdl.handle.net/11296/2qgj97) separate provider verification, event identity and path order. An interaction description in a contract cannot establish that the provider passed verification. A matching event cannot establish that its predecessors arrived in the expected order. Preserve the individual stage results when comparing experiments.
+
+The current implementation constructs the paths once during model validation. For each path it selects the earliest matching timestamp strictly greater than the previous selection. This is sufficient for the **existence** question: replacing any step in a feasible sequence with an earlier eligible match leaves every later step eligible. It does not count executions or require a unique match. See the [verifier tests](../src/test/java/tw/dfder/ccts/services/CCTSVerifierTest.java) for retries, ties and branches.
+
+For a claim about one business transaction, collect just that transaction under a fresh run ID and model its path. If request A and confirmation B belong to different transactions in one batch, their timestamps can still satisfy a batch-level path. Report multi-execution branch coverage as batch coverage, not transaction correlation.
+
 ## Case studies
 
 The current experiment evaluates a real document extraction pipeline built with n8n, RabbitMQ, and Apache Tika. It measures completed extraction, a missing completion caused by removing the request binding, and a Pact payload mismatch with the observed path intact. The experiment produces fresh events and provider verification results from a clean stack. [Experiment design and reproduction](document-pipeline.md)

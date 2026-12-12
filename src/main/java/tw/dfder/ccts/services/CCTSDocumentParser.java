@@ -7,6 +7,8 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.Constructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.events.AliasEvent;
+import org.yaml.snakeyaml.reader.UnicodeReader;
 import org.yaml.snakeyaml.representer.Representer;
 import tw.dfder.ccts.configuration.ServiceConfigure;
 import tw.dfder.ccts.entity.CCTSStatusCode;
@@ -111,6 +113,12 @@ public class CCTSDocumentParser {
         DumperOptions dumper = new DumperOptions();
         Yaml yaml = new Yaml(new Constructor(CCTSDocument.class, loader), new Representer(dumper), dumper, loader);
 
+        // SnakeYAML's collection limit excludes scalar aliases, which can expand a small model on persistence.
+        for (var event : yaml.parse(new UnicodeReader(new ByteArrayInputStream(source)))) {
+            if (event instanceof AliasEvent) {
+                throw new YAMLException("YAML aliases are not supported. Write the referenced value explicitly.");
+            }
+        }
         CCTSDocument document = yaml.loadAs(new ByteArrayInputStream(source), CCTSDocument.class);
         if (document == null) {
             throw new YAMLException("CCTS model is empty.");
