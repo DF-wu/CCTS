@@ -21,6 +21,9 @@ class PactBrokerBusyBoxTest {
     private static final String CONSUMER = "Order intake";
     private static final Map<String, String> VERSIONS = Map.of(PROVIDER, "provider+v2", CONSUMER, "consumer/v1");
     private static final String SHA = "5a1e65ff6eea433cb3a117ab5e49bce09ad9e820";
+    private static final String RESULT_PATH = "/pacts/provider/Payment%2Bledger/consumer/Order%20intake"
+            + "/pact-version/" + SHA + "/verification-results/1";
+    private static final String RESULT_URL = "https://irrelevant-host.example/broker" + RESULT_PATH;
     private static final String MESSAGE_PACT = """
             {
               "consumer":{"name":"Order intake"},
@@ -36,11 +39,11 @@ class PactBrokerBusyBoxTest {
                 "provider":{"name":"Payment+ledger","version":{"number":"provider+v2"}},
                 "verificationResult":{
                   "success":true,
-                  "_links":{"self":{"href":"https://irrelevant-host.example/pact-version/%s/verification-results/1"}}
+                  "_links":{"self":{"href":"%s"}}
                 }
               }]
             }
-            """.formatted(SHA);
+            """.formatted(RESULT_URL);
 
     private HttpServer server;
     private PactBrokerBusyBox broker;
@@ -103,6 +106,33 @@ class PactBrokerBusyBoxTest {
                 "latestby=cvpv&q%5B%5D%5Bpacticipant%5D=Order%20intake&q%5B%5D%5Bversion%5D=consumer%2Fv1"
                         + "&q%5B%5D%5Bpacticipant%5D=Payment%2Bledger&q%5B%5D%5Bversion%5D=provider%2Bv2");
         assertThat(authorization.get()).isEqualTo("Basic cmVhZGVyOnNlY3JldA==");
+    }
+
+    @Test
+    void acceptsRelativeVerificationPathsWithBrokerMetadata() {
+        String path = RESULT_PATH.replace("/verification-results/", "/metadata/YWJj/verification-results/");
+        matrixBody = VERIFIED_MATRIX.replace(RESULT_URL, path);
+
+        assertThat(broker.getEvidence(PROVIDER, CONSUMER, VERSIONS).verified()).isTrue();
+        assertThat(pactPath.get()).endsWith("/pact-version/" + SHA);
+    }
+
+    @Test
+    void requiresTheVerificationResourceForTheSelectedParticipants() {
+        for (String href : List.of(
+                "/matrix?next=" + RESULT_PATH,
+                "/matrix#" + RESULT_PATH,
+                "not a URI" + RESULT_PATH,
+                "urn:opaque:" + RESULT_PATH,
+                RESULT_PATH.replace("Payment%2Bledger", "Other"),
+                RESULT_PATH.replace("Order%20intake", "Other"),
+                RESULT_PATH.replace("/verification-results/1", "/verification-results/latest"),
+                RESULT_PATH + "/triggered-webhooks")) {
+            matrixBody = VERIFIED_MATRIX.replace(RESULT_URL, href);
+
+            assertThat(broker.getEvidence(PROVIDER, CONSUMER, VERSIONS).verified()).as(href).isFalse();
+            assertThat(pactPath.get()).endsWith("/version/consumer%2Fv1");
+        }
     }
 
     @Test

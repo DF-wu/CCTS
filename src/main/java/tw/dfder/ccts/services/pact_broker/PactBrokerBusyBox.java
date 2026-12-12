@@ -4,15 +4,20 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriUtils;
 import tw.dfder.ccts.entity.Contract;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 @Service("PactBrokerBusyBox")
 public class PactBrokerBusyBox {
-    private static final Pattern PACT_CONTENT_VERSION = Pattern.compile("/pact-version/([0-9a-f]{40})/");
+    private static final Pattern VERIFICATION_PATH = Pattern.compile(
+            "(?:^|/)pacts/provider/([^/]+)/consumer/([^/]+)/pact-version/([0-9a-f]{40})"
+                    + "(?:/metadata/[A-Za-z0-9_-]+)?/verification-results/[0-9]+$");
     private final PactBrokerConnector broker;
 
     public PactBrokerBusyBox(PactBrokerConnector broker) {
@@ -73,8 +78,23 @@ public class PactBrokerBusyBox {
         if (href == null) {
             return null;
         }
-        var match = PACT_CONTENT_VERSION.matcher(href);
-        return match.find() ? match.group(1) : null;
+        // Match raw path segments before decoding names. Never follow the advertised link.
+        URI link;
+        try {
+            link = URI.create(href);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+        if (link.isOpaque()) {
+            return null;
+        }
+        var match = VERIFICATION_PATH.matcher(link.getRawPath());
+        if (!match.find()
+                || !provider.equals(UriUtils.decode(match.group(1), StandardCharsets.UTF_8))
+                || !consumer.equals(UriUtils.decode(match.group(2), StandardCharsets.UTF_8))) {
+            return null;
+        }
+        return match.group(3);
     }
 
     private static boolean matches(JsonObject participant, String name, String expectedVersion) {

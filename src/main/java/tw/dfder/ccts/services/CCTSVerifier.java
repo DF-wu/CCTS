@@ -9,12 +9,13 @@ import tw.dfder.ccts.entity.cctsdocumentmodel.NextState;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSResult;
 import tw.dfder.ccts.entity.cctsresultmodel.CCTSResultRecord;
 import tw.dfder.ccts.repository.EventLogRepository;
+import tw.dfder.ccts.services.DocumentVerifier.ValidatedScenario;
 import tw.dfder.ccts.services.pact_broker.PactBrokerBusyBox;
 import tw.dfder.ccts.services.pact_broker.PactBrokerBusyBox.PactEvidence;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
@@ -52,22 +53,44 @@ public class CCTSVerifier {
             return result;
         }
 
-        Map<ServicePair, Map<String, NavigableSet<Long>>> events = indexEvents(eventLogRepository.findByRunId(runId));
-        Map<ServicePair, PactEvidence> pacts = new LinkedHashMap<>();
+        verifyScenarios(List.of(new ValidatedScenario(result, paths)), runId, versions);
+        result.checkOut();
+        return result;
+    }
+
+    void verifyScenarios(List<ValidatedScenario> scenarios, String runId, Map<String, String> versions) {
+        if (scenarios.isEmpty()) {
+            return;
+        }
+
+        // One evidence set per report, including failed Pact lookups. Never reuse it across requests.
+        Map<ServicePair, RouteEvents> events = new HashMap<>();
+        for (ValidatedScenario scenario : scenarios) {
+            for (NextState delivery : CCTSDocumentParser.findDeliveryList(scenario.result().getDocument())) {
+                events.computeIfAbsent(ServicePair.of(delivery), ignored -> new RouteEvents())
+                        .times.computeIfAbsent(delivery.getTestCaseId(), ignored -> new TreeSet<>());
+            }
+        }
+        try (var logs = eventLogRepository.streamByRunId(runId)) {
+            logs.forEach(log -> indexEvent(events, log));
+        }
+        Map<ServicePair, PactEvidence> pacts = new HashMap<>();
+        for (ValidatedScenario scenario : scenarios) {
+            verifyScenario(scenario, events, pacts, versions);
+        }
+    }
+
+    private void verifyScenario(ValidatedScenario scenario, Map<ServicePair, RouteEvents> events,
+                                Map<ServicePair, PactEvidence> pacts, Map<String, String> versions) {
+        CCTSResult result = scenario.result();
+        CCTSDocument document = result.getDocument();
+        var pairs = new LinkedHashSet<ServicePair>();
         for (NextState delivery : CCTSDocumentParser.findDeliveryList(document)) {
             ServicePair pair = ServicePair.of(delivery);
+            pairs.add(pair);
             PactEvidence evidence = pacts.computeIfAbsent(pair,
                     key -> broker.getEvidence(key.provider(), key.consumer(), versions));
-
-            Map<String, NavigableSet<Long>> route = events.get(pair);
-            CCTSStatusCode eventStatus;
-            if (route == null) {
-                eventStatus = CCTSStatusCode.ERROR_NO_EVENT_FOUND;
-            } else if (!route.containsKey(delivery.getTestCaseId())) {
-                eventStatus = CCTSStatusCode.ERROR_NO_MATCH_TESTCASEID_IN_EVENTLOGS;
-            } else {
-                eventStatus = ALLGREEN;
-            }
+            CCTSStatusCode eventStatus = events.get(pair).status(delivery.getTestCaseId());
             result.getResultBetweenDeliveryAndEventLogs().add(
                     new CCTSResultRecord(document.getTitle(), delivery, eventStatus));
 
@@ -76,45 +99,53 @@ public class CCTSVerifier {
         }
 
         int pairNumber = 1;
-        for (Map.Entry<ServicePair, PactEvidence> entry : pacts.entrySet()) {
-            ServicePair pair = entry.getKey();
+        for (ServicePair pair : pairs) {
             String label = pairNumber++ + ": " + pair.provider() + " → " + pair.consumer();
             result.getContractVerificationResults().put(label,
-                    entry.getValue().verified() ? ALLGREEN : CCTSStatusCode.CONTREACT_TEST_RESULT_NOT_PASS);
+                    pacts.get(pair).verified() ? ALLGREEN : CCTSStatusCode.CONTREACT_TEST_RESULT_NOT_PASS);
         }
 
         int pathNumber = 1;
-        for (ArrayList<NextState> path : paths) {
+        for (ArrayList<NextState> path : scenario.paths()) {
             String label = pathNumber++ + ": " + CCTSDocumentParser.path2StringName(path);
             result.getPathVerificationResults().put(label, verifyObservedOrder(path, events));
         }
-        result.checkOut();
-        return result;
     }
 
-    private static Map<ServicePair, Map<String, NavigableSet<Long>>> indexEvents(List<EventLog> logs) {
-        Map<ServicePair, Map<String, NavigableSet<Long>>> events = new HashMap<>();
-        for (EventLog log : logs) {
-            if (log.getTimeStamp() < 0 || log.getProviderName() == null
-                    || log.getConsumerName() == null || log.getTestCaseId() == null) {
-                continue;
-            }
-            ServicePair pair = new ServicePair(log.getProviderName(), log.getConsumerName());
-            events.computeIfAbsent(pair, ignored -> new HashMap<>())
-                    .computeIfAbsent(log.getTestCaseId(), ignored -> new TreeSet<>())
-                    .add(log.getTimeStamp());
+    private static void indexEvent(Map<ServicePair, RouteEvents> events, EventLog log) {
+        if (log.getTimeStamp() < 0 || log.getProviderName() == null
+                || log.getConsumerName() == null || log.getTestCaseId() == null) {
+            return;
         }
-        return events;
+        RouteEvents route = events.get(new ServicePair(log.getProviderName(), log.getConsumerName()));
+        if (route != null) {
+            route.observed = true;
+            NavigableSet<Long> times = route.times.get(log.getTestCaseId());
+            if (times != null) {
+                times.add(log.getTimeStamp());
+            }
+        }
+    }
+
+    private static final class RouteEvents {
+        private final Map<String, NavigableSet<Long>> times = new HashMap<>();
+        private boolean observed;
+
+        CCTSStatusCode status(String interaction) {
+            if (!observed) {
+                return CCTSStatusCode.ERROR_NO_EVENT_FOUND;
+            }
+            return times.get(interaction).isEmpty() ? CCTSStatusCode.ERROR_NO_MATCH_TESTCASEID_IN_EVENTLOGS : ALLGREEN;
+        }
     }
 
     private static CCTSStatusCode verifyObservedOrder(
-            List<NextState> path, Map<ServicePair, Map<String, NavigableSet<Long>>> events) {
+            List<NextState> path, Map<ServicePair, RouteEvents> events) {
         // Taking the earliest eligible event leaves the most evidence for later transitions.
         long previous = -1;
         for (NextState delivery : path) {
-            NavigableSet<Long> times = events.getOrDefault(ServicePair.of(delivery), Map.of())
-                    .get(delivery.getTestCaseId());
-            Long nextTimestamp = times == null ? null : times.higher(previous);
+            NavigableSet<Long> times = events.get(ServicePair.of(delivery)).times.get(delivery.getTestCaseId());
+            Long nextTimestamp = times.higher(previous);
             if (nextTimestamp == null) {
                 return CCTSStatusCode.NOT_AT_LEAST_A_VALID_EVENTLOG_COMPOSITION_PATH_FOUND;
             }

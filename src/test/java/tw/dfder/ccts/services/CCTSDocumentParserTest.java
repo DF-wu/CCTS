@@ -1,6 +1,8 @@
 package tw.dfder.ccts.services;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -39,6 +41,32 @@ class CCTSDocumentParserTest {
     @Test
     void rejectsAnExplicitGlobalTag() {
         assertRejected("!!java.lang.String checkout\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "title: &name checkout\nstartAt: *name\n",
+            "states: [&state {stateName: started}, *state]\n"
+    })
+    void rejectsScalarAndCollectionAliasesBeforeConstructingModels(String yaml) {
+        config.cctsFiles = new Resource[]{yamlResource("alias.yaml", yaml)};
+        CCTSTest result = new CCTSTest();
+
+        assertThat(parser.parseDocuments(result)).isEqualTo(CCTSStatusCode.CCTSDOCUMENT_PARSE_ERROR);
+        assertThat(result.getResults()).isEmpty();
+        assertThat(result.getDocumentErrors()).singleElement().satisfies(error -> {
+            assertThat(error.getDocument_file_name()).isEqualTo("alias.yaml");
+            assertThat(error.getError()).contains("YAML aliases");
+        });
+    }
+
+    @Test
+    void treatsQuotedAliasSyntaxAsText() {
+        config.cctsFiles = new Resource[]{yamlResource("literal.yaml", "title: '*name'\n")};
+        CCTSTest result = new CCTSTest();
+
+        assertThat(parser.parseDocuments(result)).isEqualTo(CCTSStatusCode.ALLGREEN);
+        assertThat(result.getResults().get(0).getDocument().getTitle()).isEqualTo("*name");
     }
 
     @Test
