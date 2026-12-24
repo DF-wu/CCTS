@@ -123,7 +123,7 @@ services:
       retries: 30
 
   smoke:
-    image: python:3.13.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+    image: python:3.15.2-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
     profiles: [smoke]
     working_dir: /workspace
     command: ["python", "/workspace/scripts/smoke.py"]
